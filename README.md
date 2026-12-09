@@ -34,11 +34,15 @@ I chose this project because there are interesting access considerations where s
 
 ### What was difficult
 
-
+Lots of ins and outs with Terraform. I have an existing setup that I've been maintaining and started trying to keep it all in there since I'm also using Portainer for it. That put me down a monorepo rabbit hole and as tempting as it is to get all the details of that right, I could see it eating up a lot of precious time.
 
 ### What I would do differently
 
+After I get the assignment in, I plan on putting this together with my other stack in a monorepo to more efficiently manage some of the shared resources.
 
+### AI disclosure
+
+When I was googling the best practice for splitting up 
 
 ## License
 

@@ -1,0 +1,43 @@
+{
+  "TCP": {
+    "443": {
+      "HTTPS": true
+    }
+  },
+  "Web": {
+    "${TS_CERT_DOMAIN}:443": {
+      "Handlers": {
+        "/share/": {
+          "Proxy": "http://immich-server:2283/share/"
+        },
+        "/_app/": {
+          "Proxy": "http://immich-server:2283/_app/"
+        },
+        "/favicon.ico": {
+          "Proxy": "http://immich-server:2283/favicon.ico"
+        },
+        "/manifest.json": {
+          "Proxy": "http://immich-server:2283/manifest.json"
+        },
+        "/api/shared-links/me": {
+          "Proxy": "http://immich-server:2283/api/shared-links/me"
+        },
+        "/api/assets/": {
+          "Proxy": "http://immich-server:2283/api/assets/"
+        },
+        "/api/download/": {
+          "Proxy": "http://immich-server:2283/api/download/"
+        },
+        "/api/server/": {
+          "Proxy": "http://immich-server:2283/api/server/"
+        },
+        "/api/public/": {
+          "Proxy": "http://immich-server:2283/api/public/"
+        }
+      }
+    }
+  },
+  "AllowFunnel": {
+    "${TS_CERT_DOMAIN}:443": true
+  }
+}

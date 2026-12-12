@@ -6,21 +6,65 @@ An IaC deployed and managed Immich implementation backed by Tailscale
 
 An easy-to-deploy Immich setup that leverages Infrastructure as Code to automatically provision and secure the application and supporting services.
 
-I chose this project because there are interesting access considerations where share links need to be publicly accessible, but the administration and supporting services like Redis and postgres need to remain private. Also, I might be reading too much into the reproducibility aspect, but this project is also intended to get a setup that can be readily packaged up and deployed. Whether or not the decision had anything to do with the fact that this is very convenient excuse to actually get off my butt and get a fully functional Immich implementation going cannot be proven in court and I have been advised by my legal counsel not to answer any questions on the matter.
+I chose this project because there are interesting access considerations where share links need to be publicly accessible, but the administration and supporting services like Redis and PostgreSQL need to remain private. It's also a good excuse to get more experience using something like Terraform to create reproducible, easily generated environments. Whether or not the decision had anything to do with the fact that this is very convenient excuse to actually get off my butt and get a fully functional Immich implementation going cannot be proven in court and I have been advised by my legal counsel not to answer any questions on the matter.
+
+### What success looks like
+
+* Immich is up and running
+* Image sharing doesn’t require a Tailscale account
+* Everything else exclusively accessible via my Tailnet
+* Access controls that specifically allow only the relevant users on my Tailnet to manage Immich
+* Deployed and managed with Terraform
+* Install instructions comprehensive for deployment to fresh machine
+* All wrapped up in a tidy GitHub repo
+* Cat pictures
+
+## Achitecture overview
+Terraform manages some of the Tailscale settings (for the purposes of this project, I've delegated the relevant DNS preferences and Tailnet settings that this project assumes like MagicDNS and HTTPS support) and the full lifecycle of the Portainer / Docker setup.
+
+Docker Compose / Docker Engine provides the blueprint that maps out how all the services should spin up, run, and communicate with each other, along with mapping any relevant variables to their environments. It is also providing the runtime environment for my services to help make sure they run consistently. In this implementation, Docker is configured to provide an internal network that the services use to reach each other without needing to expose any ports to the host's LAN / WAN. Docker also binds directories that have data which needs to stay persistent to locations within the host so that they survive operations like restarts or redeploys.
+
+Portainer isn't a hard requirement for this setup, but it provides a nice, easily accessible management plane for my Docker setup.
+
+Immich is stood up as a set of four services: the main app, machine learning, database, and cache. The whole application is reachable on localhost over port 2283.
+
+Reaching Immich externally is split into two ingress methods: public and private. Both are managed and configured through Tailscale, each one spun up as its own container in the overall application stack and given separate hostnames. Neither requires any open inbound ports to the network that Immich is hosted on.
+
+Private ingress is allowed over my Tailnet via Serve and strictly controls access to the full Immich application for authenticated devices and authorized users only. Further, within Immich, access to the management control pane is further restricted to admin users defined in the app itself. None of this is reachable from the public internet.
+
+Public ingress is handled by Funnel, which only exposes strict, read-only paths that are related to image sharing. This allows Immich users to manage the app and their albums privately, while still giving them a means to generate shareable media links they can give to people who don't have Tailscale.
+
+### A little extra about the environment
+Just a little miscellanea not covered by this project specifically.
+
+The environment I built this on is an Ubuntu box I have running in my homelab. It has the Tailscale client running is also set up as a subnet proxy so I can access other resources within my network through it remotely. For easy SSH access, I set up PAM with Border0.
+
+I'm also running another application stack on that machine, though instead of Tailscale sidecars like I've done for this one, I used Services to give them MagicDNS hostnames for easier access.
 
 ## Getting Started
 
 ### Dependencies
 
-* 
+* Tested on Ubuntu 24.04, though the core components should have much broader OS support.
+* Docker
+* Portainer
+* Terraform
+* Tailscale account
+* Cat pictures
 
 ### Setup
 
-* 
+* Install Docker - https://docs.docker.com/engine/install/ubuntu/
+* Install Portainer - https://docs.portainer.io/start/install-ce/server/docker/linux
+* Install Terraform - https://developer.hashicorp.com/terraform/tutorials/aws-get-started/install-cli
 
 ### Deployment
 
-* 
+sudo mkdir -p /opt/ts/config /var/lib/immich/postgres /mnt/media/immich/library
+git clone https://github.com/joncrod/immich-iac.git
+cd ./immich-iac
+sudo cp <dir>/config/* /opt/ts/config/
+cp terraform.tfvars.example terraform.tfvars
 
 ## Validation
 
@@ -30,15 +74,30 @@ I chose this project because there are interesting access considerations where s
 
 ### What worked well
 
+I had shied away from using Serve in my existing stack and just opted for Services, but I ended up really liking it. In the event that any of it goes down, I don't have to worry about running any additional commands to get those services back up and running, it's all just a function of the compose file. Very neat and tidy.
+
+It also turns out that Immich has a setting to define an external hostname, so I didn't need to do some kind of workaround to change the shareable links it generates to use the hostname I'm using for public access. I was worried I might need to do some redirects or something so that I wouldn't have to just manually change the hostname in the URLs before sending them to someone.
+
+After installing Docker, etc. on my test VM, it was really cool to watch the rest just fall into place when doing the Terraform apply. This kind of thing would have saved me a lot of hassle when I decided I wanted to move some services from my Synology NAS to my server.
 
 
 ### What was difficult
 
-Lots of ins and outs with Terraform. I have an existing setup that I've been maintaining and started trying to keep it all in there since I'm also using Portainer for it. That put me down a monorepo rabbit hole and as tempting as it is to get all the details of that right, I could see it eating up a lot of precious time.
+Lots of ins and outs with Terraform. I have an existing setup that I've been maintaining and started trying to keep it all in there since I'm also using Portainer for it. That put me down a monorepo rabbit hole and as tempting as it is to get all the details of that right, I could see it eating up a lot of precious time. Having to define some of the same variables a couple different places makes that part of my brain that wants everything to be set up just right itch a little, but it's fine for the purposes of just getting something up that I can present.
+
+The usual gremlins when doing a lot of stuff like this the first or second time. Just the typical kinds of things like forgetting I had locked a particular key down to a specific tag that I later changed or didn't define as reusable.
 
 ### What I would do differently
 
 After I get the assignment in, I plan on putting this together with my other stack in a monorepo to more efficiently manage some of the shared resources.
+
+I'd also like to start managing my Tailscale ACLs through Terraform, but between this and the other project, I've found that there a lot of things that have been just easier to let the UI help me set up like the SSH stuff. Once I feel like things are in a mostly stable place, I'll move it down to Terraform where I'd only need to make minor adjustments here and there.
+
+Speaking of access control, I also turned off device approval to make it easier to spin stuff up and down and back up again as needed. In a production setting, I'd really like to maintain stricter control of which devices can get on my Tailnet.
+
+Additionally, I used auth keys for my Tailscale sidecars, which was quick and easy but less than ideal. Long-term, I don't want to have to keep switching those out every 3 months, so I plan on switching them over to OAuth at some point.
+
+For an actual production version of this, I'm not going to want to use my Tailnet hostname. I could see some of my family members wondering what the heck an "opah-hake" is. Instead, I'll just slap one of my domains on top of it.
 
 ### AI disclosure
 

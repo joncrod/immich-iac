@@ -50,6 +50,7 @@ I'm also running another application stack on that machine, though instead of Ta
 * Portainer
 * Terraform
 * Tailscale account
+* Device with Tailscale client installed and authenticated to Tailnet
 * Cat pictures
 
 ### Setup
@@ -57,6 +58,7 @@ I'm also running another application stack on that machine, though instead of Ta
 * Install Docker - https://docs.docker.com/engine/install/ubuntu/
 * Install Portainer - https://docs.portainer.io/start/install-ce/server/docker/linux
 * Install Terraform - https://developer.hashicorp.com/terraform/tutorials/aws-get-started/install-cli
+* Go to https://console.tailscale.com/admin/acls/visual/tags and create tag:immich-private and tag:immich-public and set the tag owner as either the default autogroup:admin or specify your own admin group
 
 ### Deployment
 
@@ -66,9 +68,61 @@ cd ./immich-iac
 sudo cp <dir>/config/* /opt/ts/config/
 cp terraform.tfvars.example terraform.tfvars
 
+The following variables in terraform.tfvars need to be populated:
+
+Portainer:
+
+portainer_url
+Use the default https://127.0.0.1:9443 or specify if using a different URL:PORT for Portainer
+
+portainer_api_key
+Follow instructions at https://docs.portainer.io/api/access
+
+Tailscale:
+
+tailnet_id
+Get Tailnet ID from https://console.tailscale.com/admin/settings/general
+
+tailnet_admin_group
+Either use the default autogroup:admin or specify your own admin group
+
+Go to https://console.tailscale.com/admin/settings/keys
+
+tailnet_immich_auth_key_private
+Generate an auth key, enable tags, and use tag:immich-private
+
+ts_immich_auth_key_public
+Generate an auth key, enable tags, and use tag:immich-public
+
+ts_api_key
+Generate an access token
+
+Immich:
+
+immich_db_password
+Create your own, preferably alphanumeric only to avoid issues with special characters
+
+Make sure you're in the immich-iac project directory and run:
+
+terraform init
+terraform apply
+
+Then enter 'yes' when prompted.
+
 ## Validation
 
-*
+Wait for terraform apply to finish and then go to your Portainer URL to see if the containers have successfully been created.
+Wait for all containers to report a healthy status
+On the device with the Tailscale client active and authenticated, go to https://immich.<Tailnet DNS Name>/
+Create admin credentials and login
+Click on your user icon at the top right, go to Administration, then Server Settings.
+Use https://<Tailnet DNS Name> for the external domain.
+Go to Photos and upload a picture or video
+Click on the media, click the sharing icon at the top right, and create a link.
+Go to the link in a new tab and verify that the image loads.
+Disconnect the Tailscale client
+Try to go to the Immich dashboard to confirm that it is no longer accessible.
+Load the shareable URL again to confirm that it is still accessible.
 
 ## Thoughts
 
@@ -105,4 +159,4 @@ When I was googling the best practice for splitting up
 
 ## License
 
-This project is licensed under the NUNYA License - do not ask to see where the LICENSE.md file is for details
+This project is licensed under the NUNYA License - do not ask to see where the LICENSE.md file is for detailsfor

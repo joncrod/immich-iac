@@ -1,6 +1,7 @@
 variable "portainer_url" {
   description = "The URL of your Portainer instance"
   type = string
+  default = "https://127.0.0.1:9443"
 }
 
 variable "portainer_api_key" {
@@ -41,6 +42,7 @@ variable "tailnet_id" {
 variable "tailnet_admin_group" {
   description = "Tailscale Admin Group"
   type = string
+  default = "autogroup:admin"
 }
 
 variable "immich_db_password" {

@@ -57,24 +57,6 @@ resource "portainer_stack" "immich" {
   }
 }
 
-data "tailscale_device" "freyja" {
-  name = "freyja.opah-hake.ts.net"
-}
-
-resource "tailscale_device_subnet_routes" "home_route" {
-  # Prefer the new, stable `node_id` attribute; the legacy `.id` field still works.
-  device_id = data.tailscale_device.freyja.node_id
-  routes = [
-    "192.168.0.0/24",
-  ]
-}
-
-resource "tailscale_device_tags" "device_tags" {
-  # Prefer the new, stable `node_id` attribute; the legacy `.id` field still works.
-  device_id = data.tailscale_device.freyja.node_id
-  tags      = ["tag:host"]
-}
-
 resource "tailscale_dns_preferences" "preferences" {
   magic_dns = true
 }

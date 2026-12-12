@@ -33,12 +33,6 @@ variable "ts_immich_auth_key_public" {
   sensitive = true
 }
 
-variable "ts_api_key" {
-  description = "Tailscale API key"
-  type = string
-  sensitive = true
-}
-
 variable "tailnet_id" {
   description = "Tailnet ID"
   type = string

@@ -139,7 +139,9 @@ After installing Docker, etc. on my test VM, it was really cool to watch the res
 
 Lots of ins and outs with Terraform. I have an existing setup that I've been maintaining and started trying to keep it all in there since I'm also using Portainer for it. That put me down a monorepo rabbit hole and as tempting as it is to get all the details of that right, I could see it eating up a lot of precious time. Having to define some of the same variables a couple different places makes that part of my brain that wants everything to be set up just right itch a little, but it's fine for the purposes of just getting something up that I can present.
 
-The usual gremlins when doing a lot of stuff like this the first or second time. Just the typical kinds of things like forgetting I had locked a particular key down to a specific tag that I later changed or didn't define as reusable.
+The usual gremlins when doing a lot of stuff like this the first or second time. For instance, the typical kinds of things like forgetting I had locked a particular key down to a specific tag that I later changed or didn't define as reusable. There were snags when putting together additional layers than I've normally used. For instance, when I had to mess around with how I was handling variables in my Compose file because of how Portainer likes that to be done along with how those variables get passed to the Portainer stack by Terraform... Well, I had to do some untangling to figure out which pieces broke and why.
+
+I also hadn't messed with Funnel or Serve to do more than just pop Funnel on top of a Home Assistant install, so actually digging into the configs took a lot of doc reading, especially for the kind of split configuration I was doing here.
 
 ### What I would do differently
 
@@ -155,8 +157,26 @@ For an actual production version of this, I'm not going to want to use my Tailne
 
 ### AI disclosure
 
-When I was googling the best practice for splitting up 
+I took a very limited AI approach, particularly to make sure I’m getting my own hands dirty to understand how everything works.
+
+There was a point where I ran into a weird issue where postgres wasn't authenticating properly. After trying a ton of different ways to phrase my search to find something particularly relevant, the Google AI overview had gleaned enough that it picked up on the fact that there were a few differen't things in the mix with my project. It suggested I take a look at how I was handling the environment variables in Compose, which I thought was weird because I just copied exactly what Immich gave me...
+
+...except for the fact that I deleted the env_file blocks because I'm just putting the environment variable info in the Portainer stack resources in Terraform...
+
+So, sure enough, that was it and everything worked after I fixed up the Compose file to actually do something with those variables on that end.
+
+Later on, I was having a similar moment trying to find anywhere I could get the specific endpoints that Immich needs to make share links work so I could lock Funnel down to just those. I didn't really see anything that put it all together. So, this time I deliberately dropped into the Google AI Mode to just see what kind of list it could grab for me and it looked pretty plausible. I vetted it against Immich's documentation about those endpoints and it all seemed like it wasn't exposing too much. After trying it out, there was only one more endpoint it had missed, but it was pretty nice only having to surface just the one endpoint myself instead of doing a lot of guess and check work.
+
+Later on, I took the architecture overview section I wrote up and dropped it into Aperture, using the GPT 5.6 Luna model. I only asked how I might make this kind of setup extremely automatable and it absolutely satisfied that curiosity, but it even went way, way deeper than I intended.
+
+First off, I was very relieved that it didn't pick any of it apart. I spent a long time trying to piece all that out and try to word it right, but part of me felt like I may have gotten a few wires crossed, so it was really validating.
+
+Second, it had some really good suggestions about the kind of repo layout I should use which was something I was planning on knocking around on after the project. It also suggested running Portainer privately for the project instead of just doing it the way I am, as another Compose service. Very cool.
+
+Third, it did a pretty cool little Compose topology flowchart. I had mocked up a simple architecture diagram already, but after seeing what Aperture did, I gave it some more particulars about my setup to see what it came up with. It was rad as hell. I trashed mine and have shamelessly stolen what it generated.
+
+Finally, and I'm just deciding as I'm writing this last little bit, I liked writing this all up, but I really really don't want to do all the readme formatting. I'll see how pretty Aperture can make this (with a quick commit first, of course).
 
 ## License
 
-This project is licensed under the NUNYA License - do not ask to see where the LICENSE.md file is for detailsfor
+This project is licensed under the NUNYA License - do not ask to see where the LICENSE.md file is for details.

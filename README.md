@@ -37,6 +37,89 @@ Public ingress is handled by Funnel, which only exposes strict, read-only paths 
 
 For some additional security, I have also configured my Tailscale ACL to allow an additional non-admin Immich user to access to my immich-private and -public tags. This lets me give them access to the Immich application through my Tailnet without exposing the rest of my services and infrastructure.
 
+### Architecture diagram
+
+```mermaid
+flowchart LR
+    TailnetUser["Authenticated Tailnet devices/users"]
+    PublicUser["Public internet users"]
+
+    subgraph Terraform["Terraform"]
+        MainTF["main.tf"]
+        PortainerResource["portainer_stack.immich"]
+        TailscaleResources["Tailscale DNS preferences<br/>and Tailnet settings"]
+    end
+
+    subgraph TailscaleControl["Tailscale control plane / Tailnet"]
+        MagicDNS["MagicDNS"]
+        HTTPS["HTTPS support"]
+        PrivateNode["Private node<br/>hostname: immich<br/>tag:immich-private"]
+        PublicNode["Public node<br/>hostname: photos<br/>tag:immich-public"]
+    end
+
+    subgraph Host["Docker host"]
+        Portainer["Portainer"]
+        Docker["Docker Engine"]
+
+        Portainer --> Docker
+
+        subgraph Stack["Portainer stack: immich"]
+            subgraph ComposeNetwork["Compose project network"]
+                PrivateTS["ts-immich-private<br/>Tailscale Serve"]
+                PublicTS["ts-immich-public<br/>Tailscale Funnel"]
+                ImmichServer["immich-server<br/>internal port 2283<br/>not published to host"]
+                ML["immich-machine-learning"]
+                Redis["Redis/Valkey"]
+                Database["PostgreSQL"]
+            end
+
+            Uploads[("Host bind path<br/>UPLOAD_LOCATION")]
+            DatabaseData[("Host bind path<br/>DB_DATA_LOCATION")]
+            MLCache[("Named volume<br/>model-cache")]
+            PrivateState[("Named volume<br/>ts-private-data")]
+            PublicState[("Named volume<br/>ts-public-data")]
+            TSConfig[("Host path<br/>TS_CONFIG")]
+        end
+    end
+
+    MainTF --> PortainerResource
+    MainTF --> TailscaleResources
+
+    PortainerResource -->|Portainer API<br/>Compose stack| Portainer
+    TailscaleResources --> MagicDNS
+    TailscaleResources --> HTTPS
+
+    Docker -->|Runs| PrivateTS
+    Docker -->|Runs| PublicTS
+    Docker -->|Runs| ImmichServer
+    Docker -->|Runs| ML
+    Docker -->|Runs| Redis
+    Docker -->|Runs| Database
+
+    PrivateTS -.->|Auth key and tag| PrivateNode
+    PublicTS -.->|Auth key and tag| PublicNode
+
+    TailnetUser -->|Private Serve| PrivateNode
+    PrivateNode --> PrivateTS
+    PrivateTS -->|Internal Docker networking| ImmichServer
+
+    PublicUser -->|Public Funnel| PublicNode
+    PublicNode --> PublicTS
+    PublicTS -->|Configured public share routes| ImmichServer
+
+    ImmichServer --> ML
+    ImmichServer --> Redis
+    ImmichServer --> Database
+
+    ImmichServer --> Uploads
+    Database --> DatabaseData
+    ML --> MLCache
+    PrivateTS --> PrivateState
+    PublicTS --> PublicState
+    PrivateTS --> TSConfig
+    PublicTS --> TSConfig
+```
+
 ### A little extra about the environment
 
 Just a little miscellanea not covered by this project specifically.

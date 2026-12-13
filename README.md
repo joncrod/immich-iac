@@ -35,6 +35,8 @@ Private ingress is allowed over my Tailnet via Serve and strictly controls acces
 
 Public ingress is handled by Funnel, which only exposes strict, read-only paths that are related to image sharing. This allows Immich users to manage the app and their albums privately, while still giving them a means to generate shareable media links they can give to people who don't have Tailscale.
 
+For some additional security, I have also configured my Tailscale ACL to allow an additional non-admin Immich user to access to my immich-private and -public tags. This lets me give them access to the Immich application through my Tailnet without exposing the rest of my services and infrastructure.
+
 ### A little extra about the environment
 
 Just a little miscellanea not covered by this project specifically.

@@ -6,23 +6,24 @@ An IaC deployed and managed Immich implementation backed by Tailscale
 
 An easy-to-deploy Immich setup that leverages Infrastructure as Code to automatically provision and secure the application and supporting services.
 
-I chose this project because there are interesting access considerations where share links need to be publicly accessible, but the administration and supporting services like Redis and PostgreSQL need to remain private. It's also a good excuse to get more experience using something like Terraform to create reproducible, easily generated environments. Whether or not the decision had anything to do with the fact that this is very convenient excuse to actually get off my butt and get a fully functional Immich implementation going cannot be proven in court and I have been advised by my legal counsel not to answer any questions on the matter.
+I chose this project because there are interesting access considerations where share links need to be publicly accessible, but the administration and supporting services like Redis and PostgreSQL need to remain private. It's also a good excuse to get more experience using something like Terraform to create reproducible, easily generated environments. Whether or not the decision had anything to do with the fact that this is a very convenient excuse to actually get off my butt and get a fully functional Immich implementation going cannot be proven in court and I have been advised by my legal counsel not to answer any questions on the matter.
 
 ### What success looks like
 
-* Immich is up and running
-* Image sharing doesn’t require a Tailscale account
-* Everything else exclusively accessible via my Tailnet
-* Access controls that specifically allow only the relevant users on my Tailnet to manage Immich
-* Deployed and managed with Terraform
-* Install instructions comprehensive for deployment to fresh machine
-* All wrapped up in a tidy GitHub repo
-* Cat pictures
+- Immich is up and running
+- Image sharing doesn’t require a Tailscale account
+- Everything else exclusively accessible via my Tailnet
+- Access controls that specifically allow only the relevant users on my Tailnet to manage Immich
+- Deployed and managed with Terraform
+- Install instructions comprehensive for deployment to fresh machine
+- All wrapped up in a tidy GitHub repo
+- Cat pictures
 
-## Achitecture overview
+## Architecture overview
+
 Terraform manages some of the Tailscale settings (for the purposes of this project, I've delegated the relevant DNS preferences and Tailnet settings that this project assumes like MagicDNS and HTTPS support) and the full lifecycle of the Portainer / Docker setup.
 
-Docker Compose / Docker Engine provides the blueprint that maps out how all the services should spin up, run, and communicate with each other, along with mapping any relevant variables to their environments. It is also providing the runtime environment for my services to help make sure they run consistently. In this implementation, Docker is configured to provide an internal network that the services use to reach each other without needing to expose any ports to the host's LAN / WAN. Docker also binds directories that have data which needs to stay persistent to locations within the host so that they survive operations like restarts or redeploys.
+Docker Compose / Docker Engine provide the blueprint that maps out how all the services should spin up, run, and communicate with each other, along with mapping any relevant variables to their environments. It is also providing the runtime environment for my services to help make sure they run consistently. In this implementation, Docker is configured to provide an internal network that the services use to reach each other without needing to expose any ports to the host's LAN / WAN. Docker also binds directories that have data which needs to stay persistent to locations within the host so that they survive operations like restarts or redeploys.
 
 Portainer isn't a hard requirement for this setup, but it provides a nice, easily accessible management plane for my Docker setup.
 
@@ -35,109 +36,252 @@ Private ingress is allowed over my Tailnet via Serve and strictly controls acces
 Public ingress is handled by Funnel, which only exposes strict, read-only paths that are related to image sharing. This allows Immich users to manage the app and their albums privately, while still giving them a means to generate shareable media links they can give to people who don't have Tailscale.
 
 ### A little extra about the environment
+
 Just a little miscellanea not covered by this project specifically.
 
-The environment I built this on is an Ubuntu box I have running in my homelab. It has the Tailscale client running is also set up as a subnet proxy so I can access other resources within my network through it remotely. For easy SSH access, I set up PAM with Border0.
+The environment I built this on is an Ubuntu box I have running in my homelab. It has the Tailscale client running and is also set up as a subnet proxy so I can access other resources within my network through it remotely. For easy SSH access, I set up PAM with Border0.
 
 I'm also running another application stack on that machine, though instead of Tailscale sidecars like I've done for this one, I used Services to give them MagicDNS hostnames for easier access.
 
-## Getting Started
+## Installation
 
-### Dependencies
+This guide assumes an Ubuntu 24.04 host with Docker and Portainer installed locally. The same general process should work on similar Linux distributions, although package-installation steps may differ.
 
-* Tested on Ubuntu 24.04, though the core components should have much broader OS support.
-* Docker
-* Portainer
-* Terraform
-* Tailscale account
-* Device with Tailscale client installed and authenticated to Tailnet
-* Cat pictures
+### Prerequisites
 
-### Setup
+You will need:
 
-* Install Docker - https://docs.docker.com/engine/install/ubuntu/
-* Install Portainer - https://docs.portainer.io/start/install-ce/server/docker/linux
-* Install Terraform - https://developer.hashicorp.com/terraform/tutorials/aws-get-started/install-cli
-* Go to https://console.tailscale.com/admin/acls/visual/tags and create tag:immich-private and tag:immich-public and set the tag owner as either the default autogroup:admin or specify your own admin group
+- An Ubuntu 24.04 host or similar Linux system
+- Docker
+- Portainer
+- Terraform
+- Git
+- A Tailscale account
+- A device with the Tailscale client installed and authenticated to the Tailnet
+- Cat pictures
 
-### Deployment
+### 1. Install required software
 
-sudo mkdir -p /opt/ts/config /var/lib/immich/postgres /mnt/media/immich/library
+Install Docker:
+
+https://docs.docker.com/engine/install/ubuntu/
+
+Install Portainer:
+
+https://docs.portainer.io/start/install-ce/server/docker/linux
+
+Install Terraform:
+
+https://developer.hashicorp.com/terraform/tutorials/aws-get-started/install-cli
+
+Install Git if it is not already available.
+
+After installing Portainer:
+
+1. Open the Portainer web interface.
+2. Complete the initial Portainer setup.
+3. Create a Portainer API key.
+4. Confirm that the local Docker environment exists.
+5. Record the Portainer environment ID.
+
+The default configuration expects Portainer to be available at:
+
+```text
+https://127.0.0.1:9443
+```
+
+This assumes Terraform is running on the same machine as Portainer. If Terraform is running from another machine, set `portainer_url` to an address reachable from that machine.
+
+### 2. Prepare Tailscale
+
+Open the Tailscale tag management page:
+
+https://console.tailscale.com/admin/acls/visual/tags
+
+Create the following tags:
+
+```text
+tag:immich-private
+tag:immich-public
+```
+
+Set the tag owner to either:
+
+```text
+autogroup:admin
+```
+
+or an administrator group of your choice.
+
+Create two Tailscale authentication keys:
+
+- One for the private Immich sidecar, using `tag:immich-private`
+- One for the public Immich sidecar, using `tag:immich-public`
+
+The two sidecars should use separate auth keys and separate tags.
+
+Also retrieve your Tailnet ID from:
+
+https://console.tailscale.com/admin/settings/general
+
+### 3. Prepare the Docker host
+
+Create the directories used by the Compose stack:
+
+```bash
+sudo mkdir -p \
+  /opt/ts/config \
+  /var/lib/immich/postgres \
+  /mnt/media/immich/library
+```
+
+Copy the Tailscale Serve and Funnel configuration files into the Tailscale configuration directory:
+
+```bash
+sudo cp <dir>/config/* /opt/ts/config/
+```
+
+The directory should contain the configuration files referenced by the Compose stack, including:
+
+```text
+/opt/ts/config/immich-serve.json
+/opt/ts/config/immich-funnel.json
+```
+
+The paths above must match the Terraform defaults:
+
+| Terraform variable | Default |
+| --- | --- |
+| `ts_config` | `/opt/ts/config` |
+| `immich_db` | `/var/lib/immich/postgres` |
+| `immich_uploads` | `/mnt/media/immich/library` |
+
+These paths must exist on the Docker host running Portainer. They do not need to exist on a separate machine running Terraform.
+
+### 4. Clone and configure the project
+
+Clone the repository:
+
+```bash
 git clone https://github.com/joncrod/immich-iac.git
 cd ./immich-iac
-sudo cp <dir>/config/* /opt/ts/config/
+```
+
+Create a local Terraform variables file:
+
+```bash
 cp terraform.tfvars.example terraform.tfvars
+```
 
-The following variables in terraform.tfvars need to be populated:
+Edit `terraform.tfvars` and populate the required values.
 
-Portainer:
+#### Required variables
 
-portainer_url
-Use the default https://127.0.0.1:9443 or specify if using a different URL:PORT for Portainer
-
+```text
 portainer_api_key
-Follow instructions at https://docs.portainer.io/api/access
-
-Tailscale:
-
-tailnet_id
-Get Tailnet ID from https://console.tailscale.com/admin/settings/general
-
-tailnet_admin_group
-Either use the default autogroup:admin or specify your own admin group
-
-Go to https://console.tailscale.com/admin/settings/keys
-
-tailnet_immich_auth_key_private
-Generate an auth key, enable tags, and use tag:immich-private
-
+ts_immich_auth_key_private
 ts_immich_auth_key_public
-Generate an auth key, enable tags, and use tag:immich-public
-
-ts_api_key
-Generate an access token
-
-Immich:
-
+tailnet_id
 immich_db_password
-Create your own, preferably alphanumeric only to avoid issues with special characters
+```
 
-Make sure you're in the immich-iac project directory and run:
+#### Optional variables with defaults
 
+```text
+portainer_url
+portainer_env
+portainer_id
+tailnet_admin_group
+immich_db
+immich_uploads
+immich_version
+ts_config
+```
+
+The current defaults are:
+
+| Variable | Default |
+| --- | --- |
+| `portainer_url` | `https://127.0.0.1:9443` |
+| `portainer_env` | `local` |
+| `portainer_id` | `3` |
+| `tailnet_admin_group` | `autogroup:admin` |
+| `immich_db` | `/var/lib/immich/postgres` |
+| `immich_uploads` | `/mnt/media/immich/library` |
+| `immich_version` | `v3` |
+| `ts_config` | `/opt/ts/config` |
+
+Confirm that `portainer_id` matches the Docker environment ID shown in Portainer.
+
+Do not commit `terraform.tfvars` or any file containing API keys, Tailscale auth keys, or database passwords.
+
+### 5. Deploy the stack
+
+Initialize Terraform:
+
+```bash
 terraform init
+```
+
+Review the proposed changes:
+
+```bash
+terraform plan
+```
+
+Apply the configuration:
+
+```bash
 terraform apply
+```
 
-Then enter 'yes' when prompted.
+Enter `yes` when prompted.
 
-## Validation
+Terraform will:
 
-Wait for terraform apply to finish and then go to your Portainer URL to see if the containers have successfully been created.
-Wait for all containers to report a healthy status
-On the device with the Tailscale client active and authenticated, go to https://immich.<Tailnet DNS Name>/
-Create admin credentials and login
-Click on your user icon at the top right, go to Administration, then Server Settings.
-Use https://<Tailnet DNS Name> for the external domain.
-Go to Photos and upload a picture or video
-Click on the media, click the sharing icon at the top right, and create a link.
-Go to the link in a new tab and verify that the image loads.
-Disconnect the Tailscale client
-Try to go to the Immich dashboard to confirm that it is no longer accessible.
-Load the shareable URL again to confirm that it is still accessible.
+- Configure the declared Tailscale settings.
+- Submit the Docker Compose file to Portainer.
+- Pass the configured environment values to the Portainer stack.
+- Create or update the Immich services.
+
+### 6. Validate the deployment
+
+After `terraform apply` completes:
+
+1. Open your Portainer URL.
+2. Confirm that the `immich` stack was created.
+3. Wait for all containers to report a healthy status.
+4. On a device with the Tailscale client active and authenticated, go to:
+
+   ```text
+   https://immich.<Tailnet DNS Name>/
+   ```
+
+5. Create the initial Immich administrator account.
+6. Click your user icon in the upper-right corner.
+7. Go to **Administration → Server Settings**.
+8. Set Immich's external domain to the public Funnel hostname.
+9. Go to **Photos** and upload a picture or video.
+10. Open the media item.
+11. Click the sharing icon and create a share link.
+12. Open the share link in a new tab and verify that the media loads.
+13. Disconnect the Tailscale client.
+14. Confirm that the Immich dashboard is no longer accessible.
+15. Load the shareable URL again and confirm that it is still accessible.
 
 ## Thoughts
 
 ### What worked well
 
-I had shied away from using Serve in my existing stack and just opted for Services, but I ended up really liking it. In the event that any of it goes down, I don't have to worry about running any additional commands to get those services back up and running, it's all just a function of the compose file. Very neat and tidy.
+I had shied away from using Serve in my existing stack and just opted for Services, but I ended up really liking it. In the event of any of it goes down, I don't have to worry about running any additional commands to get those services back up and running, it's all just a function of the compose file. Very neat and tidy.
 
 It also turns out that Immich has a setting to define an external hostname, so I didn't need to do some kind of workaround to change the shareable links it generates to use the hostname I'm using for public access. I was worried I might need to do some redirects or something so that I wouldn't have to just manually change the hostname in the URLs before sending them to someone.
 
 After installing Docker, etc. on my test VM, it was really cool to watch the rest just fall into place when doing the Terraform apply. This kind of thing would have saved me a lot of hassle when I decided I wanted to move some services from my Synology NAS to my server.
 
-
 ### What was difficult
 
-Lots of ins and outs with Terraform. I have an existing setup that I've been maintaining and started trying to keep it all in there since I'm also using Portainer for it. That put me down a monorepo rabbit hole and as tempting as it is to get all the details of that right, I could see it eating up a lot of precious time. Having to define some of the same variables a couple different places makes that part of my brain that wants everything to be set up just right itch a little, but it's fine for the purposes of just getting something up that I can present.
+Lots of ins and outs with Terraform. I have an existing setup that I've been maintaining and started trying to keep it all in there since I'm also using Portainer for it. That put me down a monorepo rabbit hole and as tempting as it is to get all the details of that right, I could see it eating up a lot of precious time. Having to define some of the same variables a couple of different places makes that part of my brain that wants everything to be set up just right itch a little, but it's fine for the purposes of just getting something up that I can present.
 
 The usual gremlins when doing a lot of stuff like this the first or second time. For instance, the typical kinds of things like forgetting I had locked a particular key down to a specific tag that I later changed or didn't define as reusable. There were snags when putting together additional layers than I've normally used. For instance, when I had to mess around with how I was handling variables in my Compose file because of how Portainer likes that to be done along with how those variables get passed to the Portainer stack by Terraform... Well, I had to do some untangling to figure out which pieces broke and why.
 
@@ -147,7 +291,7 @@ I also hadn't messed with Funnel or Serve to do more than just pop Funnel on top
 
 After I get the assignment in, I plan on putting this together with my other stack in a monorepo to more efficiently manage some of the shared resources.
 
-I'd also like to start managing my Tailscale ACLs through Terraform, but between this and the other project, I've found that there a lot of things that have been just easier to let the UI help me set up like the SSH stuff. Once I feel like things are in a mostly stable place, I'll move it down to Terraform where I'd only need to make minor adjustments here and there.
+I'd also like to start managing my Tailscale ACLs through Terraform, but between this and the other project, I've found that there are a lot of things that have been just easier to let the UI help me set up like the SSH stuff. Once I feel like things are in a mostly stable place, I'll move it down to Terraform where I'd only need to make minor adjustments here and there.
 
 Speaking of access control, I also turned off device approval to make it easier to spin stuff up and down and back up again as needed. In a production setting, I'd really like to maintain stricter control of which devices can get on my Tailnet.
 
@@ -159,11 +303,11 @@ For an actual production version of this, I'm not going to want to use my Tailne
 
 I took a very limited AI approach, particularly to make sure I’m getting my own hands dirty to understand how everything works.
 
-There was a point where I ran into a weird issue where postgres wasn't authenticating properly. After trying a ton of different ways to phrase my search to find something particularly relevant, the Google AI overview had gleaned enough that it picked up on the fact that there were a few differen't things in the mix with my project. It suggested I take a look at how I was handling the environment variables in Compose, which I thought was weird because I just copied exactly what Immich gave me...
+There was a point where I ran into a weird issue where postgres wasn't authenticating properly. After trying a ton of different ways to phrase my search to find something particularly relevant, the Google AI overview had gleaned enough that it picked up on the fact that there were a few different things in the mix with my project. It suggested I take a look at how I was handling the environment variables in Compose, which I thought was weird because I just copied exactly what Immich gave me...
 
 ...except for the fact that I deleted the env_file blocks because I'm just putting the environment variable info in the Portainer stack resources in Terraform...
 
-So, sure enough, that was it and everything worked after I fixed up the Compose file to actually do something with those variables on that end.
+So, sure enough, that was it and everything worked after I fixed up the Compose file to actually do something with those variables in that end.
 
 Later on, I was having a similar moment trying to find anywhere I could get the specific endpoints that Immich needs to make share links work so I could lock Funnel down to just those. I didn't really see anything that put it all together. So, this time I deliberately dropped into the Google AI Mode to just see what kind of list it could grab for me and it looked pretty plausible. I vetted it against Immich's documentation about those endpoints and it all seemed like it wasn't exposing too much. After trying it out, there was only one more endpoint it had missed, but it was pretty nice only having to surface just the one endpoint myself instead of doing a lot of guess and check work.
 
@@ -176,6 +320,8 @@ Second, it had some really good suggestions about the kind of repo layout I shou
 Third, it did a pretty cool little Compose topology flowchart. I had mocked up a simple architecture diagram already, but after seeing what Aperture did, I gave it some more particulars about my setup to see what it came up with. It was rad as hell. I trashed mine and have shamelessly stolen what it generated.
 
 Finally, and I'm just deciding as I'm writing this last little bit, I liked writing this all up, but I really really don't want to do all the readme formatting. I'll see how pretty Aperture can make this (with a quick commit first, of course).
+
+Addendum, there were also a small handful of typo / grammar fixes. It also had a way better suggestion for the installation section than what I had, which I've kept. I am much more comfortable leaving the rest - my thoughts on the project and my understanding of how it works - staying purely human-generated.
 
 ## License
 

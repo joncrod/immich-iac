@@ -365,6 +365,18 @@ After `terraform apply` completes:
 14. Confirm that the Immich dashboard is no longer accessible.
 15. Load the shareable URL again and confirm that it is still accessible.
 
+## Validation evidence
+
+The `evidence/` directory contains screenshots demonstrating the deployment:
+
+| File | Demonstrates |
+| --- | --- |
+| [Portainer stack](./evidence/portainer-stack.png) | The Immich stack running in Portainer |
+| [Private access with Tailscale](./evidence/private-with_ts.png) | Private Immich access while connected to Tailscale |
+| [Private access without Tailscale](./evidence/private-no_ts.png) | The private Immich endpoint being unavailable without Tailscale |
+| [Public sharing without Tailscale](./evidence/public-no_ts.png) | A public Immich share link working without Tailscale |
+| [Port 2283 inaccessible](./evidence/2283_inacessible.png) | Immich's application port not being directly accessible from the network |
+
 ## Thoughts
 
 ### What worked well

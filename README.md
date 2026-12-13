@@ -323,6 +323,8 @@ Finally, and I'm just deciding as I'm writing this last little bit, I liked writ
 
 Addendum, there were also a small handful of typo / grammar fixes. It also had a way better suggestion for the installation section than what I had, which I've kept. I am much more comfortable leaving the rest - my thoughts on the project and my understanding of how it works - staying purely human-generated.
 
+Oh, also, apparently I shouldn't have kept port 2283 exposed for Immich in the Compose file and Aperture sure clocked me on that.
+
 ## License
 
 This project is licensed under the NUNYA License - do not ask to see where the LICENSE.md file is for details.

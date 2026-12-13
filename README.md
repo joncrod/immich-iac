@@ -6,7 +6,11 @@ An IaC deployed and managed Immich implementation backed by Tailscale
 
 An easy-to-deploy Immich setup that leverages Infrastructure as Code to automatically provision and secure the application and supporting services.
 
-I chose this project because there are interesting access considerations where share links need to be publicly accessible, but the administration and supporting services like Redis and PostgreSQL need to remain private. It's also a good excuse to get more experience using something like Terraform to create reproducible, easily generated environments. Whether or not the decision had anything to do with the fact that this is a very convenient excuse to actually get off my butt and get a fully functional Immich implementation going cannot be proven in court and I have been advised by my legal counsel not to answer any questions on the matter.
+I chose this project because there are interesting access considerations where share links need to be publicly accessible, but the administration and supporting services like Redis and PostgreSQL need to remain private. It's also a good excuse to get more experience using something like Terraform to create reproducible, easily generated environments. Whether or not the decision had anything to do with the fact that this is a very convenient excuse to actually get off my butt and get a fully functional Immich implementation going cannot be proven in court and I have been advised by my [legal counsel](https://immich.opah-hake.ts.net/api/assets/c4968e23-89b5-4aff-a824-44cf187aa4d9/thumbnail?size=preview&c=5hgGBYDg7jaoMpdrkkZ1hP7SxX%2BK&edited=true) not to answer any questions on the matter.
+
+### Why this is useful
+
+It is incredibly common to need to make some resources shareable outside of an organization while keeping the rest locked down. In those circumstances, opening up access for even minor things like a slide deck you want to share with a prospect can lead to inadvertently exposing something much more sensitive, such as your entire database of cat pictures. This project demonstrates Tailscale's ability to broker access to an application that is private by default while still providing a means to open strictly controlled public access to specific items. All of this was accomplished without having to modify inbound firewall rules, open ports, or create a whole other alternative access process like a separate VPN tunnel. Even the private access through Tailscale can be controlled via ACL policies, not just for users, but how the services themselves can communicate.
 
 ### What success looks like
 
@@ -23,17 +27,109 @@ I chose this project because there are interesting access considerations where s
 
 Terraform manages some of the Tailscale settings (for the purposes of this project, I've delegated the relevant DNS preferences and Tailnet settings that this project assumes like MagicDNS and HTTPS support) and the full lifecycle of the Portainer / Docker setup.
 
-Docker Compose / Docker Engine provide the blueprint that maps out how all the services should spin up, run, and communicate with each other, along with mapping any relevant variables to their environments. It is also providing the runtime environment for my services to help make sure they run consistently. In this implementation, Docker is configured to provide an internal network that the services use to reach each other without needing to expose any ports to the host's LAN / WAN. Docker also binds directories that have data which needs to stay persistent to locations within the host so that they survive operations like restarts or redeploys.
+Docker Compose / Docker Engine provide the blueprint that maps out how all the services should spin up, run, and communicate with each other, along with mapping any relevant variables to their environments. It is also providing the runtime environment for my services to help make sure they run consistently. In this implementation, Docker is configured to provide a private project network that the services use to reach each other without needing to expose any ports to the host's LAN / WAN. Docker also binds directories that have data which needs to stay persistent to locations within the host so that they survive operations like restarts or redeploys.
 
 Portainer isn't a hard requirement for this setup, but it provides a nice, easily accessible management plane for my Docker setup.
 
-Immich is stood up as a set of four services: the main app, machine learning, database, and cache. The whole application is reachable on localhost over port 2283.
+Immich is stood up as a set of four services: the main app, machine learning, database, and cache.
 
 Reaching Immich externally is split into two ingress methods: public and private. Both are managed and configured through Tailscale, each one spun up as its own container in the overall application stack and given separate hostnames. Neither requires any open inbound ports to the network that Immich is hosted on.
 
 Private ingress is allowed over my Tailnet via Serve and strictly controls access to the full Immich application for authenticated devices and authorized users only. Further, within Immich, access to the management control pane is further restricted to admin users defined in the app itself. None of this is reachable from the public internet.
 
 Public ingress is handled by Funnel, which only exposes strict, read-only paths that are related to image sharing. This allows Immich users to manage the app and their albums privately, while still giving them a means to generate shareable media links they can give to people who don't have Tailscale.
+
+For some additional security, I have also configured my Tailscale ACL to allow an additional non-admin Immich user to access to my immich-private and -public tags. This lets me give them access to the Immich application through my Tailnet without exposing the rest of my services and infrastructure.
+
+### Architecture diagram
+
+```mermaid
+flowchart LR
+    TailnetUser["Authenticated Tailnet devices/users"]
+    PublicUser["Public internet users"]
+
+    subgraph Terraform["Terraform"]
+        MainTF["main.tf"]
+        PortainerResource["portainer_stack.immich"]
+        TailscaleResources["Tailscale DNS preferences<br/>and Tailnet settings"]
+    end
+
+    subgraph TailscaleControl["Tailscale control plane / Tailnet"]
+        MagicDNS["MagicDNS"]
+        HTTPS["HTTPS support"]
+        PrivateNode["Private node<br/>hostname: immich<br/>tag:immich-private"]
+        PublicNode["Public node<br/>hostname: photos<br/>tag:immich-public"]
+    end
+
+    subgraph Host["Docker host"]
+        Portainer["Portainer"]
+        Docker["Docker Engine"]
+
+        Portainer --> Docker
+
+        subgraph Stack["Portainer stack: immich"]
+            subgraph ComposeNetwork["Compose project network"]
+                PrivateTS["ts-immich-private<br/>Tailscale Serve"]
+                PublicTS["ts-immich-public<br/>Tailscale Funnel"]
+                ImmichServer["immich-server<br/>internal port 2283<br/>not published to host"]
+                ML["immich-machine-learning"]
+                Redis["Redis/Valkey"]
+                Database["PostgreSQL"]
+            end
+
+            Uploads[("Host bind path<br/>UPLOAD_LOCATION")]
+            DatabaseData[("Host bind path<br/>DB_DATA_LOCATION")]
+            MLCache[("Named volume<br/>model-cache")]
+            PrivateState[("Named volume<br/>ts-private-data")]
+            PublicState[("Named volume<br/>ts-public-data")]
+            TSConfig[("Host path<br/>TS_CONFIG")]
+        end
+    end
+
+    MainTF --> PortainerResource
+    MainTF --> TailscaleResources
+
+    PortainerResource -->|Portainer API<br/>Compose stack| Portainer
+    TailscaleResources --> MagicDNS
+    TailscaleResources --> HTTPS
+
+    Docker -->|Runs| PrivateTS
+    Docker -->|Runs| PublicTS
+    Docker -->|Runs| ImmichServer
+    Docker -->|Runs| ML
+    Docker -->|Runs| Redis
+    Docker -->|Runs| Database
+
+    PrivateTS -.->|Auth key and tag| PrivateNode
+    PublicTS -.->|Auth key and tag| PublicNode
+
+    TailnetUser -->|Private Serve| PrivateNode
+    PrivateNode --> PrivateTS
+    PrivateTS -->|Internal Docker networking| ImmichServer
+
+    PublicUser -->|Public Funnel| PublicNode
+    PublicNode --> PublicTS
+    PublicTS -->|Configured public share routes| ImmichServer
+
+    ImmichServer --> ML
+    ImmichServer --> Redis
+    ImmichServer --> Database
+
+    ImmichServer --> Uploads
+    Database --> DatabaseData
+    ML --> MLCache
+    PrivateTS --> PrivateState
+    PublicTS --> PublicState
+    PrivateTS --> TSConfig
+    PublicTS --> TSConfig
+```
+
+The deployment creates two Tailscale-connected service nodes:
+
+- `immich`, which provides private Serve access to the full application.
+- `photos`, which provides public Funnel access to the configured sharing paths.
+
+Authenticated client devices on the Tailnet connect to the private node, while public users access only the Funnel endpoint.
 
 ### A little extra about the environment
 
@@ -299,6 +395,8 @@ Additionally, I used auth keys for my Tailscale sidecars, which was quick and ea
 
 For an actual production version of this, I'm not going to want to use my Tailnet hostname. I could see some of my family members wondering what the heck an "opah-hake" is. Instead, I'll just slap one of my domains on top of it.
 
+As for what I would do differently about the project in general, I'd take a lot more time to go back over the writeup to edit it down as much as I could. It's kind of a lot for the sake of trying to be comprehensive, but I'm running up against the whole "If I had more time, I would have written a shorter letter" conundrum.
+
 ### AI disclosure
 
 I took a very limited AI approach, particularly to make sure I’m getting my own hands dirty to understand how everything works.
@@ -319,11 +417,13 @@ Second, it had some really good suggestions about the kind of repo layout I shou
 
 Third, it did a pretty cool little Compose topology flowchart. I had mocked up a simple architecture diagram already, but after seeing what Aperture did, I gave it some more particulars about my setup to see what it came up with. It was rad as hell. I trashed mine and have shamelessly stolen what it generated.
 
-Finally, and I'm just deciding as I'm writing this last little bit, I liked writing this all up, but I really really don't want to do all the readme formatting. I'll see how pretty Aperture can make this (with a quick commit first, of course).
-
-Addendum, there were also a small handful of typo / grammar fixes. It also had a way better suggestion for the installation section than what I had, which I've kept. I am much more comfortable leaving the rest - my thoughts on the project and my understanding of how it works - staying purely human-generated.
+Fourth, I liked writing this all up, but I really really don't want to do all the readme formatting. I'll see how pretty Aperture can make this (with a quick commit first, of course). There were also a small handful of typo / grammar fixes. It also had a way better suggestion for the installation section than what I had, which I've kept. I am much more comfortable leaving the rest - my thoughts on the project and my understanding of how it works - staying purely human-generated.
 
 Oh, also, apparently I shouldn't have kept port 2283 exposed for Immich in the Compose file and Aperture sure clocked me on that.
+
+After that, I ran the assignment info through Aperture to double check that I hit all the main points. It clocked the fact that I had mainly just written out what it would take to verify this by replicating, but that I should include some screenshots. It's a good call, so I'm going to include those. I was really happy with myself that besides that and a note that I had still said Immich was accessible over localhost on port 2283 (which it is not anymore), everything seemed to be buttoned up pretty well.
+
+As a side note, it suggested an explicitly stated business-value section to cover the question of "why using Tailscale is compelling." Aperture provided some suggested text for that, but I purposefully ignored that bit because, again, the whole point of the exercise is to demonstrate that I can elucidate that myself.
 
 ## License
 

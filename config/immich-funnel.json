@@ -10,11 +10,29 @@
         "/share/": {
           "Proxy": "http://immich-server:2283/share/"
         },
+        "/s/": {
+          "Proxy": "http://immich-server:2283/s/"
+        },
         "/_app/": {
           "Proxy": "http://immich-server:2283/_app/"
         },
         "/favicon.ico": {
           "Proxy": "http://immich-server:2283/favicon.ico"
+        },
+        "/icon.svg": {
+          "Proxy": "http://immich-server:2283/icon.svg"
+        },
+        "/manifest-icon-192.maskable.png": {
+          "Proxy": "http://immich-server:2283/manifest-icon-192.maskable.png"
+        },
+        "/custom.css": {
+          "Proxy": "http://immich-server:2283/custom.css"
+        },
+        "/service-worker.js": {
+          "Proxy": "http://immich-server:2283/service-worker.js"
+        },
+        "/dark_skeleton.png": {
+          "Proxy": "http://immich-server:2283/dark_skeleton.png"
         },
         "/manifest.json": {
           "Proxy": "http://immich-server:2283/manifest.json"
@@ -33,6 +51,12 @@
         },
         "/api/public/": {
           "Proxy": "http://immich-server:2283/api/public/"
+        },
+        "/api/timeline/buckets": {
+          "Proxy": "http://immich-server:2283/api/timeline/buckets"
+        },
+        "/api/timeline/bucket": {
+          "Proxy": "http://immich-server:2283/api/timeline/bucket"
         }
       }
     }
